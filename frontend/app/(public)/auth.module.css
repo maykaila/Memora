@@ -1,0 +1,194 @@
+/* --- LAYOUT & NAVBAR --- */
+.layoutContainer {
+  min-height: 100vh;
+  background-color: #f2dff2; /* Light purple background */
+  display: flex;
+  flex-direction: column;
+}
+
+.mainContent {
+  flex: 1; /* This pushes the footer down */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%; /* Ensure it takes full width */
+  box-sizing: border-box;
+}
+
+/* --- AUTH CARD --- */
+.pageWrapper {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.authCard {
+  display: flex;
+  width: 100%;
+  max-width: 1000px;
+  height: 600px;
+  background-color: #fdfdf5; /* Cream background */
+  border-radius: 40px;
+  overflow: hidden; /* Keeps image inside rounded corners */
+  box-shadow: 0 10px 30px rgba(74, 25, 66, 0.1);
+  margin-top: 5px;
+  margin-bottom: 5px;
+}
+
+/* --- FORM SECTION --- */
+.formSection {
+  flex: 1; 
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 40px;
+  transition: all 0.3s ease;
+}
+
+.formContainer {
+  width: 100%;
+  max-width: 380px; 
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.input {
+  width: 100%;
+  padding: 16px 20px;
+  border: 2px solid transparent;
+  border-radius: 16px; 
+  background-color: #e6e6e6; 
+  font-size: 16px;
+  outline: none;
+  color: #333;
+  transition: border-color 0.2s, background-color 0.2s;
+  box-sizing: border-box;
+}
+
+.input:focus {
+  background-color: #fff;
+  border-color: #d4b4d6;
+}
+
+.submitButton {
+  width: 100%; 
+  padding: 16px;
+  border: none;
+  border-radius: 25px;
+  background-color: #d16d6d; /* Rose/Red Button */
+  color: white;
+  font-size: 16px;
+  cursor: pointer;
+  font-weight: bold;
+  margin-top: 5px;
+  transition: transform 0.1s, opacity 0.2s;
+}
+
+.submitButton:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.forgotPassword {
+  text-align: right;
+  font-size: 14px;
+  color: #666; 
+  text-decoration: none;
+  margin-top: -5px;
+}
+
+.error {
+  color: #d16d6d;
+  font-size: 14px;
+  text-align: center;
+  background: #ffe6e6;
+  padding: 10px;
+  border-radius: 10px;
+}
+
+/* --- ROLE SELECTOR --- */
+.roleSelector {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 15px;
+  background: #f0c9ff;
+  padding: 5px;
+  border-radius: 12px;
+}
+
+.roleButton {
+  flex: 1;
+  padding: 10px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.2s ease;
+  color: #4a1942;
+  background: transparent;
+}
+
+.roleButtonActive {
+  background: #4a1942;
+  color: white;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+
+/* --- IMAGE SECTION --- */
+.imageSection {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background-color: #fdfdf5; /* Same cream color to blend in */
+  padding: 40px;
+}
+
+.heroImage {
+  width: 100%;
+  height: auto;
+  max-width: 450px;
+  object-fit: contain;
+}
+
+/* --- RESPONSIVE --- */
+@media (max-width: 900px) {
+  .authCard {
+    flex-direction: column; /* Stack them vertically */
+    height: auto;           /* Allow height to grow */
+    max-width: 500px;       /* Keep card compact */
+    margin-top: 35px;
+    margin-bottom: 35px;
+  }
+
+  .formSection {
+    padding: 40px 30px 20px 30px; /* Reduce bottom padding so image sits closer */
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .imageSection {
+    display: flex; /* SHOW the image again */
+    padding: 0px 30px 40px 30px; /* Add padding at bottom */
+    align-items: flex-start; /* Align closer to the form */
+    flex: 0; /* Don't stretch */
+  }
+
+  .heroImage {
+    max-width: 250px; /* Make image smaller on mobile */
+  }
+
+  .navbar {
+    padding: 1rem 1.5rem;
+  }
+  
+  .logo {
+    font-size: 1.5rem;
+  }
+}

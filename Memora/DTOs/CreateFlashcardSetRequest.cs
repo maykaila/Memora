@@ -9,10 +9,25 @@ namespace Memora.DTOs
 
         public string? Description { get; set; }
 
+        public string CreatedBy { get; set; } = string.Empty;
+
+        public string CreatedByUID { get; set; }
+
         [Required]
         public bool Visibility { get; set; } = false;
         
         // The user can send an optional list of Tag IDs
         public List<string>? TagIds { get; set; }
+
+        // This property will hold the list of cards (Term, Definition, etc.)
+        // that you send from your frontend.
+        public List<CardDto> Cards { get; set; } = new List<CardDto>();
     }
+
+    public class UpdateFlashcardSetDto
+    {
+        public string Title { get; set; }
+        public string Description { get; set; }
+    }
+
 }

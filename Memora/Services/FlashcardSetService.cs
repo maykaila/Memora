@@ -13,38 +13,63 @@ namespace Memora.Services
         public FlashcardSetService(FirestoreDb db)
         {
             _db = db;
+            // This defines the collection name once. 
+            // We will reuse _setsCollection everywhere to avoid typos.
             _setsCollection = _db.Collection("flashcardSets");
         }
 
         public async Task<FlashcardSet> CreateSetAsync(string userId, CreateFlashcardSetRequest request)
         {
-            // 1. Create a new document reference to get a unique ID
             DocumentReference docRef = _setsCollection.Document();
 
-            // 2. Create your C# Model object
             var newSet = new FlashcardSet
             {
                 SetId = docRef.Id,
-                UserId = userId, // Set the owner
+                UserId = userId,
+                CreatedBy = await GetUsernameAsync(userId),
                 Title = request.Title,
                 Description = request.Description,
                 Visibility = request.Visibility,
-                DateCreated = Timestamp.FromDateTime(DateTime.UtcNow),
-                LastUpdated = Timestamp.FromDateTime(DateTime.UtcNow),
-                TagIds = request.TagIds ?? new List<string>() // Handle null list
+                DateCreated = DateTime.UtcNow,
+                LastUpdated = DateTime.UtcNow,
+                TagIds = request.TagIds ?? new List<string>()
             };
 
-            // 3. Save the document to Firestore
+            // 1. Save the main FlashcardSet document
             await docRef.SetAsync(newSet);
+            
+            // 2. Add logic to save the individual flashcards to a subcollection
+            CollectionReference cardsCollection = docRef.Collection("cards");
+            
+            // We can use a WriteBatch for efficiency and atomicity (all or nothing)
+            WriteBatch batch = _db.StartBatch(); 
 
+            foreach (var cardDto in request.Cards)
+            {
+                DocumentReference cardDocRef = cardsCollection.Document();
+                var newCard = new Flashcard
+                {
+                    CardId = cardDocRef.Id,
+                    Term = cardDto.Term,
+                    Definition = cardDto.Definition,
+                    ImageUrl = cardDto.ImageUrl,
+                    DateCreated = DateTime.UtcNow
+                };
+                
+                // Add the flashcard to the batch
+                batch.Set(cardDocRef, newCard); 
+            }
+            
+            // Commit all card saves together
+            await batch.CommitAsync();
+            
+            // The main set and all cards are now saved.
             return newSet;
         }
 
         public async Task<IEnumerable<FlashcardSet>> GetSetsForUserAsync(string userId)
         {
-            // Create a query to find all sets where 'user_id' matches
             Query query = _setsCollection.WhereEqualTo("user_id", userId);
-
             QuerySnapshot snapshot = await query.GetSnapshotAsync();
 
             List<FlashcardSet> sets = new List<FlashcardSet>();
@@ -55,5 +80,144 @@ namespace Memora.Services
 
             return sets;
         }
+
+        public async Task<string> GetUsernameAsync(string userId)
+        {
+            var userRef = _db.Collection("users").Document(userId);
+            var userDoc = await userRef.GetSnapshotAsync();
+
+            if (userDoc.Exists && userDoc.ContainsField("username"))
+            {
+                return userDoc.GetValue<string>("username");
+            }
+
+            return "Unknown";
+        }
+
+        public async Task<List<FlashcardSet>> GetPublicSetsAsync()
+        {
+            // 1. Use _setsCollection (it is already initialized to "flashcardSets")
+            // 2. Query where visibility is true
+            Query query = _setsCollection.WhereEqualTo("visibility", true);
+            
+            QuerySnapshot snapshot = await query.GetSnapshotAsync();
+            
+            var sets = new List<FlashcardSet>();
+            
+            foreach (DocumentSnapshot document in snapshot.Documents)
+            {
+                if (document.Exists)
+                {
+                    var set = document.ConvertTo<FlashcardSet>();
+                    set.SetId = document.Id; 
+                    sets.Add(set);
+                }
+            }
+            
+            return sets;
+        }
+
+        public async Task<bool> DeleteSetAsync(string setId, string userId)
+        {
+            DocumentReference setDocRef = _setsCollection.Document(setId);
+            DocumentSnapshot snapshot = await setDocRef.GetSnapshotAsync();
+
+            if (!snapshot.Exists) return false;
+
+            // Check ownership
+            FlashcardSet set = snapshot.ConvertTo<FlashcardSet>();
+            if (set.UserId != userId) 
+            {
+                // User tries to delete someone else's deck -> Fail
+                return false; 
+            }
+
+            // 1. We must delete all flashcards in the subcollection first
+            CollectionReference cardsCollection = setDocRef.Collection("cards");
+            QuerySnapshot cardsSnapshot = await cardsCollection.GetSnapshotAsync();
+
+            WriteBatch batch = _db.StartBatch();
+
+            foreach (DocumentSnapshot cardDoc in cardsSnapshot.Documents)
+            {
+                batch.Delete(cardDoc.Reference);
+            }
+
+            // 2. Delete the main set document
+            batch.Delete(setDocRef);
+
+            // 3. Commit the batch delete
+            await batch.CommitAsync();
+
+            return true;
+        }
+
+        public async Task<FlashcardSet?> GetSetByIdAsync(string setId)
+        {
+            DocumentSnapshot snapshot = await _setsCollection.Document(setId).GetSnapshotAsync();
+            if (!snapshot.Exists) return null;
+
+            var set = snapshot.ConvertTo<FlashcardSet>();
+            set.SetId = snapshot.Id;
+
+            // Load cards subcollection
+            var cardsSnapshot = await _setsCollection
+                .Document(setId)
+                .Collection("cards")
+                .GetSnapshotAsync();
+
+            set.Cards = cardsSnapshot.Documents.Select(doc =>
+            {
+                var card = doc.ConvertTo<Flashcard>();
+                card.CardId = doc.Id;
+                return card;
+            }).ToList();
+
+            return set;
+        }
+
+        public async Task<List<Flashcard>> GetCardsForSetAsync(string setId)
+        {
+            var cardsSnapshot = await _setsCollection
+                .Document(setId)
+                .Collection("cards")
+                .GetSnapshotAsync();
+
+            var cards = cardsSnapshot.Documents.Select(doc =>
+            {
+                var card = doc.ConvertTo<Flashcard>();
+                card.CardId = doc.Id;
+                return card;
+            }).ToList();
+
+            return cards;
+        }
+
+        public async Task<FlashcardSet?> UpdateSetAsync(string userId, string setId, UpdateFlashcardSetDto dto)
+        {
+            // 1. Get reference to the document using _setsCollection (Firestore)
+            DocumentReference docRef = _setsCollection.Document(setId);
+            DocumentSnapshot snapshot = await docRef.GetSnapshotAsync();
+
+            if (!snapshot.Exists) return null;
+
+            // 2. Convert to object to check ownership
+            var set = snapshot.ConvertTo<FlashcardSet>();
+
+            // Only owner can edit
+            if (set.UserId != userId) return null;
+
+            // 3. Update the local object
+            set.Title = dto.Title;
+            set.Description = dto.Description;
+            set.LastUpdated = DateTime.UtcNow;
+
+            // 4. Save changes back to Firestore
+            // SetOptions.MergeAll ensures we update these fields without overwriting the whole doc (like deleting cards)
+            await docRef.SetAsync(set, SetOptions.MergeAll);
+            
+            return set;
+        }
+
     }
 }

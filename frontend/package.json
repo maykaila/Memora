@@ -5,11 +5,12 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -p 20130",
     "lint": "eslint"
   },
   "dependencies": {
-    "firebase": "^12.5.0",
+    "firebase": "^12.6.0",
+    "framer-motion": "^12.23.25",
     "lucide-react": "^0.552.0",
     "next": "16.0.1",
     "react": "19.2.0",

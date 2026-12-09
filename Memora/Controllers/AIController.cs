@@ -81,9 +81,7 @@ namespace Memora.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(
-                    "AI explanation failed: {ErrorType}",
-                    ex.GetType().Name);
+                _logger.LogError(ex, "AI explanation failed");
 
                 return StatusCode(500, new
                 {

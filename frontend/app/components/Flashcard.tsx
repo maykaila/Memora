@@ -3,7 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { motion } from "framer-motion";
+import { Music2 } from "lucide-react";
 import { auth } from "../../initializeFirebase";
+
+// TTS INTEGRATION
+import SpeakButton from "./SpeakButton";
+import VoiceSettings from "./VoiceSettings";
+
+import {
+  speakText,
+  stopSpeech,
+  type VoiceGender,
+} from "../../services/speechService";
 import AIExplanation from "./AIExplanation";
 
 interface Flashcard {
@@ -23,9 +34,52 @@ export default function FlashcardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [studyVersion, setStudyVersion] = useState(0);
+// Automatic reading mode
+const [autoRead, setAutoRead] = useState(false);
 
-  const touchStartX = useRef(0);
+// Voice preference
+const [voiceGender, setVoiceGender] =
+  useState<VoiceGender>("female");
+
+// AI explanation reset
+const [studyVersion, setStudyVersion] = useState(0);
+
+const touchStartX = useRef(0);
+
+/** Load saved voice preference */
+useEffect(() => {
+  try {
+    const savedVoice = localStorage.getItem(
+      "memora-voice-preference"
+    );
+
+    if (
+      savedVoice === "male" ||
+      savedVoice === "female"
+    ) {
+      setVoiceGender(savedVoice);
+    }
+  } catch {
+    // Continue using the default preference
+  }
+}, []);
+
+/** Change and save voice preference */
+const changeVoice = (gender: VoiceGender) => {
+  if (gender === voiceGender) return;
+
+  stopSpeech();
+  setVoiceGender(gender);
+
+  try {
+    localStorage.setItem(
+      "memora-voice-preference",
+      gender
+    );
+  } catch {
+    // Voice selection still works for this session
+  }
+};
 
   /** Fetch flashcards and set information */
   useEffect(() => {
@@ -126,11 +180,15 @@ export default function FlashcardPage() {
 
     return () => {
       controller.abort();
+      stopSpeech();
     };
   }, [setId]);
 
   /** Navigate to next card */
   const nextCard = () => {
+    if (cards.length === 1 && !flipped) return;
+
+    stopSpeech();
     setFlipped(false);
 
     setCurrent((prev) =>
@@ -140,6 +198,9 @@ export default function FlashcardPage() {
 
   /** Navigate to previous card */
   const prevCard = () => {
+    if (cards.length === 1 && !flipped) return;
+
+    stopSpeech();
     setFlipped(false);
 
     setCurrent((prev) =>
@@ -147,26 +208,34 @@ export default function FlashcardPage() {
     );
   };
 
-  /** Shuffle cards */
-  const shuffleCards = () => {
-    setFlipped(false);
-    setCurrent(0);
+  /** Shuffle flashcards */
+  /** Shuffle flashcards */
+const shuffleCards = () => {
+  stopSpeech();
+  setFlipped(false);
+  setCurrent(0);
 
-    const shuffled = [...cards];
+  const shuffled = [...cards];
 
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
 
-      [shuffled[i], shuffled[j]] = [
-        shuffled[j],
-        shuffled[i],
-      ];
-    }
+    [shuffled[i], shuffled[j]] = [
+      shuffled[j],
+      shuffled[i],
+    ];
+  }
 
-    setCards(shuffled);
+  setCards(shuffled);
 
-    // Reset AI explanation after shuffling
-    setStudyVersion((prev) => prev + 1);
+  // Reset AI explanation after shuffling
+  setStudyVersion((prev) => prev + 1);
+  };
+
+  /** Flip flashcard */
+  const handleFlip = () => {
+    stopSpeech();
+    setFlipped((prev) => !prev);
   };
 
   /** Swipe handlers */
@@ -185,6 +254,53 @@ export default function FlashcardPage() {
 
     if (dist > 50) prevCard();
     if (dist < -50) nextCard();
+  };
+
+  /** Automatically read using selected voice */
+  useEffect(() => {
+    if (
+      !autoRead ||
+      loading ||
+      error ||
+      cards.length === 0
+    ) {
+      return;
+    }
+
+    const card = cards[current];
+
+    if (!card) return;
+
+    const text = flipped
+      ? card.term
+      : card.definition;
+
+    try {
+      speakText(text, voiceGender);
+    } catch (err) {
+      console.error("Auto Read failed:", err);
+      setAutoRead(false);
+    }
+
+    return () => {
+      stopSpeech();
+    };
+  }, [
+    autoRead,
+    current,
+    flipped,
+    cards,
+    loading,
+    error,
+    voiceGender,
+  ]);
+
+  /** Change reading mode */
+  const changeReadingMode = (enabled: boolean) => {
+    if (autoRead === enabled) return;
+
+    stopSpeech();
+    setAutoRead(enabled);
   };
 
   if (loading) {
@@ -208,7 +324,68 @@ export default function FlashcardPage() {
     <div style={pageWrapper}>
       <h2 style={title}>{setName}</h2>
 
-      {/* Progress Bar */}
+      {/* READING CONTROLS */}
+      <div style={autoReadContainer}>
+
+        {/* SILENT / AUTO READ TOGGLE */}
+        <div
+          style={bubbleToggle}
+          role="group"
+          aria-label="Reading mode"
+        >
+          <motion.div
+            aria-hidden="true"
+            style={activeBubble}
+            animate={{
+              x: autoRead ? 112 : 0,
+            }}
+            transition={{
+              type: "spring",
+              stiffness: 400,
+              damping: 30,
+            }}
+          />
+
+          <button
+            type="button"
+            aria-pressed={!autoRead}
+            onClick={() => changeReadingMode(false)}
+            style={{
+              ...bubbleButton,
+              color: !autoRead
+                ? "#ffffff"
+                : "#9e7496",
+            }}
+            title="Disable automatic reading"
+          >
+            Silent
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={autoRead}
+            onClick={() => changeReadingMode(true)}
+            style={{
+              ...bubbleButton,
+              color: autoRead
+                ? "#ffffff"
+                : "#9e7496",
+            }}
+            title="Enable automatic reading"
+          >
+            Auto Read
+            <Music2 size={15} aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* VOICE SETTINGS — RIGHT OF TOGGLE */}
+        <VoiceSettings
+          voiceGender={voiceGender}
+          onVoiceChange={changeVoice}
+        />
+      </div>
+
+      {/* PROGRESS BAR */}
       <div style={progressBarContainer}>
         <div
           style={{
@@ -222,31 +399,45 @@ export default function FlashcardPage() {
         {current + 1} / {cards.length}
       </p>
 
-      {/* FLASHCARD */}
-      <motion.div
-        style={flashcard}
-        onClick={() => setFlipped(!flipped)}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        animate={{ rotateY: flipped ? 180 : 0 }}
-        transition={{ duration: 0.4 }}
-      >
-        {!flipped ? (
-          <div style={front}>
-            <strong style={cardText}>
-              {currentCard.definition}
-            </strong>
-          </div>
-        ) : (
-          <div style={back}>
-            <strong style={cardText}>
-              {currentCard.term}
-            </strong>
-          </div>
-        )}
-      </motion.div>
+      {/* FLASHCARD CONTAINER */}
+      <div style={flashcardContainer}>
+        <motion.div
+          style={flashcard}
+          onClick={handleFlip}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          animate={{ rotateY: flipped ? 180 : 0 }}
+          transition={{ duration: 0.4 }}
+        >
+          {!flipped ? (
+            <div style={front}>
+              <strong style={cardText}>
+                {currentCard.definition}
+              </strong>
+            </div>
+          ) : (
+            <div style={back}>
+              <strong style={cardText}>
+                {currentCard.term}
+              </strong>
+            </div>
+          )}
+        </motion.div>
 
-      {/* CONTROLS */}
+        {/* MANUAL SPEAKER BUTTON */}
+        <div style={speakerPosition}>
+          <SpeakButton
+            text={
+              flipped
+                ? currentCard.term
+                : currentCard.definition
+            }
+            voiceGender={voiceGender}
+          />
+        </div>
+      </div>
+
+      {/* NAVIGATION CONTROLS */}
       <div style={buttonRow}>
         <button
           type="button"
@@ -301,9 +492,22 @@ const title = {
   fontWeight: 700,
 };
 
-const flashcard = {
+const flashcardContainer = {
+  position: "relative" as const,
   width: 700,
   maxWidth: "95%",
+  marginTop: 20,
+};
+
+const speakerPosition = {
+  position: "absolute" as const,
+  top: 16,
+  right: 16,
+  zIndex: 10,
+};
+
+const flashcard = {
+  width: "100%",
   height: 400,
   backgroundColor: "white",
   borderRadius: 16,
@@ -313,7 +517,6 @@ const flashcard = {
   alignItems: "center",
   cursor: "pointer",
   transformStyle: "preserve-3d" as const,
-  marginTop: 20,
   position: "relative" as const,
 };
 
@@ -371,4 +574,63 @@ const progressBarFill = {
   height: "100%",
   background: "#4A1942",
   transition: "0.3s",
+};
+
+/* ===================== */
+/*   READING CONTROLS    */
+/* ===================== */
+
+const autoReadContainer = {
+  width: "80%",
+  display: "flex",
+  justifyContent: "flex-end",
+  alignItems: "center",
+  flexWrap: "wrap" as const,
+  gap: 10,
+  marginBottom: 12,
+  position: "relative" as const,
+  zIndex: 20,
+};
+
+const bubbleToggle = {
+  position: "relative" as const,
+  display: "inline-flex",
+  alignItems: "center",
+  padding: 5,
+  backgroundColor: "#faeaf6",
+  borderRadius: 50,
+  isolation: "isolate" as const,
+};
+
+const activeBubble = {
+  position: "absolute" as const,
+  top: 5,
+  bottom: 5,
+  left: 5,
+  width: 112,
+  backgroundColor: "#b47bad",
+  borderRadius: 50,
+  zIndex: 0,
+  pointerEvents: "none" as const,
+};
+
+const bubbleButton = {
+  position: "relative" as const,
+  zIndex: 1,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 5,
+  width: 112,
+  height: 38,
+  padding: 0,
+  backgroundColor: "transparent",
+  border: "none",
+  borderRadius: 50,
+  cursor: "pointer",
+  fontSize: 14,
+  fontWeight: 600,
+  fontFamily: "inherit",
+  whiteSpace: "nowrap" as const,
+  transition: "color 0.2s ease",
 };
